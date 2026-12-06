@@ -227,7 +227,7 @@ class WorkspaceTests(unittest.TestCase):
             self.app.dispatch("storage/location",{"path":str(destination)})
             self.assertFalse(pointer.exists())
             storage.migrate_on_close(self.store)
-            self.assertEqual(storage.home(),destination)
+            self.assertTrue(storage.home().samefile(destination))
             self.assertEqual(Store(storage.home()).chats()[0]["title"],"Site survey")
             self.assertIsNone(self.store.get("next_location"))
 

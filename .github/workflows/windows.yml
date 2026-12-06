@@ -21,6 +21,7 @@ jobs:
           python-version: '3.12'
           architecture: 'x64'
       - run: python -m pip install -r requirements.lock
+      - run: python -m pip check
       - run: python -m unittest discover -s tests -v
       - name: Exercise the desktop interface in Edge
         shell: powershell
@@ -29,6 +30,11 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $env:RILL_TEST_BROWSER = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft/Edge/Application/msedge.exe'
           python tests/browser_smoke.py
+      - name: Query a public scholarly record
+        shell: powershell
+        run: |
+          python -c "import research; rows=research.literature('The stream power river incision model',2); print([(r['title'],r['url']) for r in rows]); assert any(r['doi'] and r['url'].startswith('https://doi.org/') for r in rows)"
+        continue-on-error: true
       - name: Build and check Windows packages
         shell: powershell
         run: ./packaging/build.ps1
@@ -57,3 +63,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create v0.3.0 packages/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Rill AI 0.3.0 for Windows" --notes "Windows x64 preview. Install Rill-AI-Setup.exe or extract the portable ZIP. Uses an existing local Ollama DeepSeek-R1 7B model. Personal WhatsApp linking requires an eligible account. See USER-GUIDE.md and TEST-REPORT.md for setup and verification scope."
+          gh release download v0.3.0 --repo "$GITHUB_REPOSITORY" --dir verified
+          cd verified && sha256sum --check SHA256SUMS.txt
