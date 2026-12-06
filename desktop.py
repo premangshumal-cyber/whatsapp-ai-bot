@@ -17,7 +17,7 @@ import webbrowser
 from engine import Engine, configuration, settings, resources, ollama, PROFILES
 from local_model import MODEL, import_model
 import research
-from storage import Store
+from storage import Store, select_location
 from whatsapp import Manager
 import optional_tools
 
@@ -103,6 +103,9 @@ class Desktop:
         ident=d.get("id","")
         if op=="init":return dict(settings=settings(s),chats=s.chats(),docs=s.documents(),profiles=PROFILES)
         if op=="status":return self.status(d.get("details") is True)
+        if op=="storage/location":
+            select_location(s,d["path"])
+            return {"path":s.get("next_location") or str(s.root)}
         if op=="settings":
             values=configuration(d)
             if not values["online"]:w.disconnect()

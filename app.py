@@ -16,7 +16,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from desktop import Desktop, ROOT
-from storage import home
+from storage import home, migrate_on_close, restore_export
 import research
 
 
@@ -53,8 +53,10 @@ class Handler(BaseHTTPRequestHandler):
         try:
             url=urllib.parse.urlsplit(self.path)
             n=int(self.headers.get("Content-Length","0"))
-            if url.path in ("/upload","/speech"):
+            if url.path in ("/upload","/speech","/restore"):
                 if not 0<n<=research.MAX_BYTES:raise ValueError("File limit is 25 MB.")
+                if url.path=="/restore":
+                    return self.reply(200,restore_export(app.store,self.rfile.read(n)))
                 if url.path=="/speech":
                     return self.reply(200,{"text":app.transcribe(self.rfile.read(n))})
                 params=urllib.parse.parse_qs(url.query)
@@ -141,7 +143,11 @@ def main():
                 print(url,flush=True)
                 t.join()
             else:window(url,root)
-        finally:s.shutdown();s.server_close();app.close()
+        finally:
+            s.shutdown()
+            s.server_close()
+            app.close()
+            migrate_on_close(app.store)
 
 
 if __name__=="__main__":

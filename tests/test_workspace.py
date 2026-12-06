@@ -40,7 +40,7 @@ class FakeModel(BaseHTTPRequestHandler):
             self.wfile.write(b'{"message":{"thinking":"Considering"}}\n');self.wfile.flush()
             time.sleep(.03)
             self.wfile.write(b'{"message":{"content":"First "}}\n');self.wfile.flush()
-            if "WAIT" in p["messages"][-1]["content"]:time.sleep(.6)
+            if "WAIT" in p["messages"][-1]["content"]:self.server.release_stream.wait(12)
             self.wfile.write(b'{"message":{"content":"answer"},"done":true,"eval_count":4,"eval_duration":2000000000}\n')
         except OSError:pass
         finally:
@@ -52,6 +52,7 @@ class WorkspaceTests(unittest.TestCase):
     def setUpClass(cls):
         cls.mock=ThreadingHTTPServer(("127.0.0.1",0),FakeModel)
         cls.mock.calls=[];cls.mock.guard=threading.Lock();cls.mock.active=cls.mock.peak=0
+        cls.mock.release_stream=threading.Event()
         threading.Thread(target=cls.mock.serve_forever,daemon=True).start()
 
     @classmethod
@@ -87,10 +88,13 @@ class WorkspaceTests(unittest.TestCase):
         self.wait(lambda:j.answer=="First ")
         other=self.engine.submit("desktop",c,"second")
         self.engine.cancel(ident=other.id);self.engine.cancel(ident=j.id)
-        self.assertTrue(j.done.wait(.4));self.assertTrue(other.done.wait(.1))
+        try:
+            self.assertTrue(j.done.wait(3),"Stop must finish before the model releases its withheld response")
+            self.assertTrue(other.done.wait(1))
+        finally:self.mock.release_stream.set()
         self.assertEqual(j.status,"cancelled");self.assertEqual(other.status,"cancelled")
         self.assertEqual(self.store.messages(c)[-1]["state"],"partial")
-        time.sleep(.65)
+        self.wait(lambda:self.mock.active==0)
 
     def test_docx_xlsx_and_pdf(self):
         def archive(files):
@@ -196,3 +200,46 @@ class WorkspaceTests(unittest.TestCase):
         self.assertEqual(list(whatsapp.messages(obj)),[{"id":"1"}])
         with patch.object(t,"call",return_value={"url":"https://example.org/media","file_size":10}):
             with self.assertRaisesRegex(ValueError,"host"):t.media("m1")
+
+    def test_workspace_restore_preserves_citations_and_rolls_back(self):
+        from storage import restore_export
+        chat=self.store.chat("desktop","Field notes")
+        self.store.add(chat,"assistant","Rainfall [S1]",sources=[{"id":"S1","text":"evidence","title":"Report"}],warnings=["Check estimate"])
+        self.store.index("rain.txt","Field",[(1,"Observed rainfall")],17)
+        export=self.app.dispatch("privacy/export",{})
+        result=restore_export(self.store,json.dumps(export).encode())
+        self.assertEqual(result,{"chats":1,"documents":1})
+        other=next(x["id"] for x in self.store.chats() if x["id"]!=chat)
+        restored=self.store.messages(other)[0]
+        self.assertEqual(restored["warnings"],["Check estimate"])
+        self.assertEqual(restored["sources"][0]["id"],"S1")
+        export["documents"][0]["chunks"][0]["page"]=-1
+        with self.assertRaises(ValueError):restore_export(self.store,json.dumps(export).encode())
+        self.assertEqual(len(self.store.chats()),2)
+        self.assertEqual(len(self.store.documents()),2)
+
+    def test_workspace_folder_copy_on_exit(self):
+        import storage
+        self.store.chat("desktop","Site survey")
+        destination=Path(self.temp.name)/"new-data"
+        pointer=Path(self.temp.name)/"location.json"
+        with patch.dict(os.environ,{"RILL_DATA_DIR":""}),patch.object(storage,"location_file",return_value=pointer):
+            self.app.dispatch("storage/location",{"path":str(destination)})
+            self.assertFalse(pointer.exists())
+            storage.migrate_on_close(self.store)
+            self.assertEqual(storage.home(),destination)
+            self.assertEqual(Store(storage.home()).chats()[0]["title"],"Site survey")
+            self.assertIsNone(self.store.get("next_location"))
+
+    def test_speech_worker_transcript_and_temporary_cleanup(self):
+        from types import SimpleNamespace
+        root=Path(self.temp.name)
+        (root/"model.bin").write_bytes(b"fixture")
+        self.store.set("settings",dict(engine.DEFAULTS,speech_path=str(root),speech_python=__import__("sys").executable))
+        observed=[]
+        def fake_run(args,**kwargs):
+            audio=Path(args[3]);observed.append(audio);self.assertEqual(audio.read_bytes(),b"sample")
+            return SimpleNamespace(returncode=0,stdout="নদী".encode())
+        with patch("desktop.subprocess.run",side_effect=fake_run):
+            self.assertEqual(self.app.transcribe(b"sample"),"নদী")
+        self.assertFalse(observed[0].exists())

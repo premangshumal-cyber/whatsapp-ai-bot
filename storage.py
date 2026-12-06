@@ -10,7 +10,15 @@ import uuid
 
 def home():
     base = Path(os.environ.get("LOCALAPPDATA", Path.home() / ".local" / "share"))
-    return Path(os.environ.get("RILL_DATA_DIR", base / "RillAI" / "Data"))
+    if os.environ.get("RILL_DATA_DIR"):
+        return Path(os.environ["RILL_DATA_DIR"])
+    pointer = location_file()
+    if pointer.is_file():
+        folder = Path(json.loads(pointer.read_text(encoding="utf-8")))
+        if not folder.is_absolute() or not (folder / "workspace.sqlite3").is_file():
+            raise ValueError("The selected Rill data drive is unavailable. Reconnect it and reopen Rill.")
+        return folder
+    return base / "RillAI" / "Data"
 
 
 class Store:
@@ -124,6 +132,8 @@ def location_file():
 
 
 def select_location(store,raw):
+    if os.environ.get("RILL_DATA_DIR"):
+        raise ValueError("The RILL_DATA_DIR environment setting controls this workspace location.")
     folder=Path(raw).expanduser()
     if not folder.is_absolute() or str(folder).startswith("\\\\"):
         raise ValueError("Choose an absolute local folder, such as D:\\RillData.")
@@ -185,9 +195,11 @@ def restore_export(store,raw):
                 sources=m.get("sources",[])
                 if not isinstance(sources,list) or any(not isinstance(r,dict) or any(not isinstance(r.get(k),str) for k in ("title","text","id")) for r in sources):
                     raise ValueError("Invalid evidence records.")
-                db.execute("INSERT INTO messages(chat,role,content,thinking,sources,state) VALUES(?,?,?,?,?,?)",
+                warnings=m.get("warnings",[])
+                if not isinstance(warnings,list) or any(not isinstance(x,str) for x in warnings):raise ValueError("Invalid message warnings.")
+                db.execute("INSERT INTO messages(chat,role,content,thinking,sources,state,warnings) VALUES(?,?,?,?,?,?,?)",
                            (ident,m["role"],string(m["content"],200000),string(m.get("thinking",""),200000),json.dumps(sources),
-                            "partial" if m.get("state")=="partial" else "complete"))
+                            "partial" if m.get("state")=="partial" else "complete",json.dumps(warnings)))
         for doc in data["documents"]:
             ident=uuid.uuid4().hex
             pages,size=int(doc["pages"]),int(doc["size"])

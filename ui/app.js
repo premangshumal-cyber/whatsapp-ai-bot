@@ -235,6 +235,14 @@ function drawSettings(){
   const model=box("Local Ollama model","Rill reuses deepseek-r1:7b on 127.0.0.1:11434. Import only if the registered model is missing. Importing an existing file can require about 5 GB of extra disk space.");
   add(model,row(btn("Check / start Ollama",async()=>{await call("model/start");await status();note("Checked the local Ollama service.")}),btn("Import existing GGUF",async()=>{const v=await askForm("Import existing GGUF",[["Full path to the existing model","text","D:\\AI\\Models\\DeepSeek-R1-Distill-Qwen-7B.Q4_K_M.gguf"]]);if(v){const result=await call("model/import",{path:v[0]});note(result.message||"Import completed.");await status()}})));c.append(model);
   const privacy=box("Local data","Export desktop chats and indexed text. WhatsApp contact history is available separately in its dashboard.");
+  const restore=el("input");restore.type="file";restore.accept=".json";restore.hidden=true;
+  restore.onchange=safely(async()=>{const f=restore.files[0];restore.value="";if(!f)return;
+    if(!confirm("Add this backup’s conversations and documents to the current workspace?"))return;
+    const r=await call("/restore",f,true);S.docs=await call("docs");await refreshChats();note("Restored "+r.chats+" conversations and "+r.documents+" documents.");});
+  privacy.append(restore,row(btn("Restore desktop export",()=>restore.click()),btn("Choose workspace folder",async()=>{
+    const status=await call("status",{details:true});const v=await askForm("Copy workspace on exit",[["New local folder for chats and indexed documents","text",status.storage]]);
+    if(v){await call("storage/location",{path:v[0]});note("Location saved. Close and reopen Rill to use the selected data folder.");}
+  })));
   add(privacy,row(btn("Export desktop data",async()=>download("rill-workspace.json",JSON.stringify(await call("privacy/export"),null,2),"application/json")),
     btn("Clear desktop chats",async()=>{if(confirm("Permanently delete all desktop conversations?")){await call("privacy/clear");S.chat=null;S.msgs=[];await refreshChats();note("Desktop conversations cleared.")}})));c.append(privacy)
 }

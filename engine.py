@@ -2,10 +2,12 @@
 import collections
 import gc
 import http.client
+import io
 import json
 import os
 import shutil
 import socket
+import select
 import subprocess
 import threading
 import time
@@ -166,6 +168,40 @@ def compose(job, prefs, history, evidence, available):
                 messages=[dict(role="system",content=system)]+recent[::-1]+[dict(role="user",content=question)])
 
 
+class InterruptibleResponseSocket:
+    """Give HTTPResponse a buffered stream whose waits also observe the Stop button."""
+    def __init__(self, sock, cancelled):
+        self.sock = sock
+        self.cancelled = cancelled
+
+    def makefile(self, mode):
+        return io.BufferedReader(InterruptibleReader(self.sock.dup(), self.cancelled))
+
+
+class InterruptibleReader(io.RawIOBase):
+    def __init__(self, sock, cancelled):
+        self.sock = sock
+        self.cancelled = cancelled
+
+    def readable(self):
+        return True
+
+    def readinto(self, target):
+        deadline = time.monotonic() + (self.sock.gettimeout() or 360)
+        while not self.cancelled.is_set():
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError("Ollama stopped responding.")
+            ready, _, _ = select.select([self.sock], [], [], min(0.1, remaining))
+            if ready:
+                return self.sock.recv_into(target)
+        raise InterruptedError("Generation stopped.")
+
+    def close(self):
+        self.sock.close()
+        super().close()
+
+
 class Engine:
     def __init__(self, store, port=11434):
         self.store,self.port=store,port
@@ -254,6 +290,9 @@ class Engine:
         if j.cancelled.is_set(): return
         payload=compose(j,prefs,history,evidence,resources(self.store.root)["available"])
         conn=http.client.HTTPConnection("127.0.0.1",self.port,timeout=prefs["timeout"])
+        def response(sock, **kwargs):
+            return http.client.HTTPResponse(InterruptibleResponseSocket(sock,j.cancelled), **kwargs)
+        conn.response_class=response
         j.connection=conn
         started=time.monotonic()
         try:
@@ -292,6 +331,7 @@ class Engine:
                     break
             if not complete and not j.cancelled.is_set(): raise ValueError("Ollama closed the stream before completing the answer.")
         finally:
+            if "res" in locals():res.close()
             conn.close()
             if j.abort_socket: j.abort_socket.close()
             if j.answer or j.thinking:
