@@ -1,0 +1,36 @@
+name: Windows desktop build
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '**.py'
+      - 'ui/**'
+      - 'packaging/**'
+      - '.github/workflows/windows.yml'
+      - 'requirements.lock'
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: 'x64'
+      - run: python -m pip install -r requirements.lock
+      - run: python -m unittest discover -s tests -v
+      - name: Build and check Windows packages
+        shell: powershell
+        run: ./packaging/build.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Rill-AI-Windows-x64
+          path: |
+            dist/Rill-AI-Setup.exe
+            dist/Rill-AI-Portable.zip
+            dist/Rill-AI-Source-Code.zip
+            dist/SHA256SUMS.txt
+          if-no-files-found: error

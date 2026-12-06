@@ -37,7 +37,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if not self.trusted():return self.reply(403,{})
-        assets={"/":("index.html","text/html; charset=utf-8"),"/style.css":("style.css","text/css"),"/app.js":("app.js","text/javascript"),
+        assets={"/temml.js":("temml.js","text/javascript"),"/":("index.html","text/html; charset=utf-8"),"/style.css":("style.css","text/css"),"/app.js":("app.js","text/javascript"),
                 "/mark.png":("mark.png","image/png"),"/format.js":("format.js","text/javascript")}
         path=urllib.parse.urlsplit(self.path).path
         if path not in assets:return self.reply(404,{})

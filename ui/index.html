@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Rill AI</title>
+<link rel="icon" href="/mark.png"><link rel="stylesheet" href="/style.css"><script defer src="/temml.js"></script><script defer src="/format.js"></script><script defer src="/app.js"></script></head>
+<body><aside id="rail"><div class="brand"><img src="/mark.png" alt=""><b>Rill AI</b></div>
+<button id="new" class="new">＋ <span>New chat</span></button><div class="section-label">Workspace</div><nav id="nav"></nav>
+<div class="section-label">Conversations</div><input type="search" id="find" placeholder="Search conversations" aria-label="Search conversations"><div id="chats"></div>
+<div class="rail-foot"><span class="status-dot"></span> On-device workspace</div></aside>
+<main><header><div class="barleft"><button class="icon" id="collapse" title="Toggle sidebar" aria-label="Toggle sidebar">☰</button><b id="section">AI Chat</b></div><div class="signals"><span id="ollama">Checking engine</span><span id="net"></span><span id="walamp"></span></div></header>
+<div id="alert" role="status" hidden></div>
+<div id="body"><section id="content"></section></div>
+<footer id="composer"><div id="evidence"></div><form id="form"><textarea id="prompt" rows="2" maxlength="18000" aria-label="Your message" placeholder="Message Rill AI…"></textarea>
+<div class="controls"><button type="button" id="attach" title="Attach documents">＋ Attach</button><button type="button" id="mic" title="Record locally">Mic</button>
+<select aria-label="Operating mode" id="mode"><option value="chat">AI Chat</option><option value="think">Deep Thinking</option><option value="web">Web Search</option><option value="research">Deep Research</option><option value="papers">Academic Literature</option><option value="documents">Documents</option></select>
+<span class="fill"></span><button type="button" id="stop" hidden>Stop ■</button><button class="primary" id="send">Send ↑</button></div></form>
+<div class="footnote"><span>DeepSeek-R1 · 7B</span><span id="profile"></span></div></footer></main>
+<input type="file" id="upload" multiple accept=".pdf,.docx,.xlsx,.txt,.csv,.md,.json,.log,.html,.py,.js,.xml" hidden><input type="file" id="audio" accept="audio/*,.webm,.wav,.mp3,.ogg,.m4a" hidden>
+<dialog id="dialog"><form method="dialog" id="dialogForm"><h2 id="dialogTitle"></h2><div id="fields"></div><div class="actions"><button value="cancel" type="button" id="dismiss">Cancel</button><button value="ok" class="primary">Continue</button></div></form></dialog></body></html>
