@@ -19,7 +19,7 @@ from local_model import MODEL
 PROFILES = {"Ultra Lite":1024, "Fast":2048, "Balanced":4096, "Deep Research":8192}
 DEFAULTS = dict(profile="Ultra Lite", output=256, threads=0, keep=2, temperature=0.6,
                 instructions="", online=False, microphone=False, theme="system", font=15,
-                speech_path="", speech_python="", timeout=360, voice_language="auto")
+                ocr=False, searx="", speech_path="", speech_python="", timeout=360, voice_language="auto")
 MODES = {"chat","think","web","papers","research","documents"}
 
 
@@ -38,11 +38,16 @@ def configuration(values):
         raise ValueError("Invalid profile or theme.")
     if type(val["temperature"]) not in (int,float) or not 0<=val["temperature"]<=1.5:
         raise ValueError("Temperature must be between 0 and 1.5.")
-    for k in ("instructions","speech_path","speech_python"):
+    for k in ("instructions","speech_path","speech_python","searx"):
         if not isinstance(val[k],str) or len(val[k])>1600:
             raise ValueError("Setting is too long.")
-    if val["voice_language"] not in ("auto","en","bn","hi") or any(type(val[k])!=bool for k in ("online","microphone")):
+    if val["voice_language"] not in ("auto","en","bn","hi") or any(type(val[k])!=bool for k in ("online","microphone","ocr")):
         raise ValueError("Invalid privacy or speech setting.")
+    if val["searx"]:
+        import urllib.parse
+        u=urllib.parse.urlsplit(val["searx"])
+        if not u.hostname or u.username or u.password or u.query or u.fragment or not (u.scheme=="https" or u.scheme=="http" and u.hostname in ("127.0.0.1","localhost","::1")):
+            raise ValueError("Enter an HTTPS SearXNG address or a loopback instance.")
     return val
 
 
@@ -88,13 +93,14 @@ class Job:
         self.cancelled=threading.Event()
         self.done=threading.Event()
         self.connection=None
+        self.abort_socket=None
         self.ended=0
 
     def stop(self):
         self.cancelled.set()
-        conn=self.connection
-        if conn and conn.sock:
-            try: conn.sock.shutdown(socket.SHUT_RDWR)
+        sock=self.abort_socket
+        if sock:
+            try: sock.shutdown(socket.SHUT_RDWR)
             except (OSError,AttributeError): pass
 
     def snapshot(self):
@@ -137,6 +143,15 @@ def compose(job, prefs, history, evidence, available):
     if evidence and len(chosen)<len(evidence):
         job.warnings.append("Some evidence was omitted to fit the context.")
     recent=[]
+    # Reserve a short, attributed extract when entire older turns will not fit.
+    if len(history)>3 and sum(len(h["content"].encode())+10 for h in history)>budget and budget>=160:
+        allowance=min(260,budget//3)
+        earlier=[h for h in history[:-2] if h["role"]=="user"][-3:]
+        if earlier:
+            extracts=[excerpt(h["content"].split("\n")[0],max(18,(allowance-35)//len(earlier))) for h in earlier]
+            digest="\nEarlier user topics (excerpts): "+" / ".join(extracts)
+            system+=digest
+            budget-=len(digest.encode())
     for msg in reversed(history):
         cost=len(msg["content"].encode())+10
         if cost>budget: break
@@ -160,6 +175,8 @@ class Engine:
         self.active=None
         self.last={}
         self.closed=False
+        self.device=threading.Lock()
+        self.recover=None
         self.worker=threading.Thread(target=self._work,daemon=True)
         self.worker.start()
 
@@ -210,7 +227,8 @@ class Engine:
             timer.daemon=True
             timer.start()
             try:
-                self.run(job)
+                with self.device:
+                    if not job.cancelled.is_set():self.run(job)
                 state="cancelled" if job.cancelled.is_set() else "complete"
             except Exception as exc:
                 state="cancelled" if job.cancelled.is_set() else "failed"
@@ -230,7 +248,7 @@ class Engine:
         evidence+=research.retrieve(self.store,j.options.get("docs",[]),j.question,j.options.get("page"))
         if j.mode in ("research","web","papers"):
             if not prefs["online"]: raise ValueError("Online tools are disabled.")
-            rows,warn=research.discover(j.options["queries"],j.mode,j.options.get("year"),j.options.get("domain",""))
+            rows,warn=research.discover(j.options["queries"],j.mode,j.options.get("year"),j.options.get("domain",""),prefs["searx"])
             evidence+=rows
             j.warnings.extend(warn)
         if j.cancelled.is_set(): return
@@ -239,7 +257,16 @@ class Engine:
         j.connection=conn
         started=time.monotonic()
         try:
-            conn.connect()
+            try:conn.connect()
+            except OSError:
+                if not self.recover:raise
+                self.recover()
+                for attempt in range(12):
+                    if j.cancelled.wait(.5):return
+                    try:conn.connect();break
+                    except OSError:
+                        if attempt==11:raise
+            j.abort_socket=conn.sock.dup()
             if j.cancelled.is_set(): return
             conn.request("POST","/api/chat",json.dumps(payload).encode(),{"Content-Type":"application/json"})
             res=conn.getresponse()
@@ -258,10 +285,14 @@ class Engine:
                 if row.get("done"):
                     dur=row.get("eval_duration",0)
                     self.last=dict(first=first,tps=(row.get("eval_count",0)*1e9/dur if dur else None),context=payload["options"]["num_ctx"])
+                    valid={s["id"] for s in j.sources}
+                    cited=set(re.findall(r"\[(S[0-9]+)\]",j.answer))
+                    if cited-valid:j.warnings.append("Unmatched model citation(s): "+", ".join(sorted(cited-valid))+". Check against the retrieved evidence.")
                     complete=True
                     break
             if not complete and not j.cancelled.is_set(): raise ValueError("Ollama closed the stream before completing the answer.")
         finally:
             conn.close()
+            if j.abort_socket: j.abort_socket.close()
             if j.answer or j.thinking:
-                self.store.add(j.chat,"assistant",j.answer,j.thinking,j.sources,"complete" if locals().get("complete") else "partial")
+                self.store.add(j.chat,"assistant",j.answer,j.thinking,j.sources,"complete" if locals().get("complete") else "partial",j.warnings)

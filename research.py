@@ -83,7 +83,7 @@ def office_pages(data, ext):
         return result
 
 
-def extract(name, raw):
+def extract(name, raw, ocr=False):
     if not 0 < len(raw) <= MAX_BYTES:
         raise ValueError("Select a nonempty file of at most 25 MB.")
     ext = Path(name).suffix.lower()
@@ -98,6 +98,10 @@ def extract(name, raw):
         total = 0
         for n, page in enumerate(reader.pages,1):
             value = (page.extract_text() or "").strip()
+            if not value and ocr:
+                if len(reader.pages)>20:raise ValueError("Split scanned PDFs into at most 20 pages for OCR.")
+                from optional_tools import ocr_page
+                value=ocr_page(raw,n)
             if value:
                 total += len(value)
                 if total > 2_000_000:
@@ -176,12 +180,20 @@ def arxiv(query,limit=4):
     return out
 
 
-def discover(queries, mode, year=None, domain=""):
+def searx_search(base, query, limit):
+    base=base.rstrip("/")
+    url=base+"/search?"+urllib.parse.urlencode({"q":query,"format":"json"})
+    rows=remote_json(url).get("results",[])[:limit]
+    return [dict(kind="web snippet", title=plain(r.get("title")),url=valid_url(r.get("url")),
+                 text=plain(r.get("content"))[:850],date=r.get("publishedDate")) for r in rows if valid_url(r.get("url"))]
+
+
+def discover(queries, mode, year=None, domain="", searx=""):
     result, warnings = [], []
     jobs=[]
     for q in queries[:3]:
         if mode in ("web","research"):
-            jobs.append(("Web search",web_search,q))
+            jobs.append(("Web search",(lambda q,n:searx_search(searx,q,n)) if searx else web_search,q))
         if mode in ("papers","research"):
             jobs.extend((name,fn,q) for name,fn in [("Crossref",literature),("Europe PMC",europe),("arXiv",arxiv)])
     with ThreadPoolExecutor(max_workers=3) as pool:
@@ -204,7 +216,8 @@ def discover(queries, mode, year=None, domain=""):
     unique=[]
     for row in result:
         url=valid_url(row.get("url"))
-        if not url or domain and not (urllib.parse.urlsplit(url).hostname or "").endswith(domain): continue
+        host=(urllib.parse.urlsplit(url).hostname or "").lower() if url else ""
+        if not url or domain and host!=domain.lower() and not host.endswith("."+domain.lower()): continue
         if year and str(row.get("year",""))!=str(year): continue
         key=(row.get("doi") or url).casefold()
         if key not in seen:

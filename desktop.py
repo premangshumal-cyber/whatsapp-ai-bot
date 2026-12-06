@@ -19,6 +19,7 @@ from local_model import MODEL, import_model
 import research
 from storage import Store
 from whatsapp import Manager
+import optional_tools
 
 ROOT=Path(__file__).resolve().parent
 HIDDEN=getattr(subprocess,"CREATE_NO_WINDOW",0)
@@ -43,7 +44,9 @@ class Desktop:
         self.child=None
         self.life=threading.RLock()
         self.speech_lock=threading.Lock()
+        self.speech_setup_lock=threading.Lock()
         self.closed=False
+        if port==11434:self.engine.recover=self.ensure_model
 
     def ensure_model(self):
         with self.life:
@@ -63,7 +66,7 @@ class Desktop:
             if details and out["ready"]:
                 info=ollama("/api/show",{"model":MODEL},port=self.port)
                 template=info.get("template","")
-                out["template"]="Chat template detected" if ".Messages" in template or ".Prompt" in template else "Review GGUF chat template"
+                out["template"]="DeepSeek conversation markers detected" if all(x in template for x in (".Messages","<｜User｜>","<｜Assistant｜>")) else "Template differs from the reference R1 7B markers. Verify multi-turn output before relying on this import."
                 out["quantization"]=info.get("details",{}).get("quantization_level")
                 loaded=next((m for m in ollama("/api/ps",port=self.port).get("models",[]) if MODEL in (m.get("name"),m.get("model"))),{})
                 out.update(model_bytes=loaded.get("size"),vram=loaded.get("size_vram"),loaded_context=loaded.get("context_length"))
@@ -82,7 +85,12 @@ class Desktop:
             raise ValueError("Choose an installed Faster Whisper model folder in Settings. Windows dictation is also available in Voice.")
         interpreter=prefs["speech_python"] or (sys.executable if not getattr(sys,"frozen",False) else executable("python"))
         if not interpreter or not Path(interpreter).is_file():raise ValueError("Select your existing Faster Whisper Python executable in Settings.")
-        with self.speech_lock, tempfile.TemporaryDirectory(prefix="rill-voice-") as tmp:
+        with self.speech_lock, self.engine.device, tempfile.TemporaryDirectory(prefix="rill-voice-") as tmp:
+            try:
+                loaded=ollama("/api/ps",port=self.port).get("models",[])
+                if any(MODEL in (m.get("name"),m.get("model")) for m in loaded):
+                    ollama("/api/generate",{"model":MODEL,"keep_alive":0,"stream":False},port=self.port,timeout=20)
+            except (OSError,ValueError):pass
             path=Path(tmp)/"recording"
             path.write_bytes(raw)
             proc=subprocess.run([interpreter,"-I",str(ROOT/"speech_worker.py"),str(path),str(model),prefs["voice_language"]],
@@ -100,6 +108,17 @@ class Desktop:
             if not values["online"]:w.disconnect()
             s.set("settings",values)
             return values
+        if op=="speech/setup":
+            if not settings(s)["online"] or d.get("consent") is not True:
+                raise ValueError("Enable internet access and approve the speech pack download.")
+            if not self.speech_setup_lock.acquire(blocking=False):raise ValueError("Speech setup is already running.")
+            try:
+                py,folder=optional_tools.install_speech(s.root)
+                values=settings(s)
+                values.update(speech_python=py,speech_path=folder)
+                s.set("settings",values)
+                return values
+            finally:self.speech_setup_lock.release()
         if op=="model/start":self.ensure_model();return self.status()
         if op=="model/import":
             if self.status()["ready"]:return {"message":"Model already registered. Existing model reused."}

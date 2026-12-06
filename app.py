@@ -60,7 +60,7 @@ class Handler(BaseHTTPRequestHandler):
                 params=urllib.parse.parse_qs(url.query)
                 name=params.get("name",[""])[0].replace("\\","/").split("/")[-1][:180]
                 raw=self.rfile.read(n)
-                pages=research.extract(name,raw)
+                pages=research.extract(name,raw,app.store.get("settings",{}).get("ocr",False))
                 return self.reply(200,{"id":app.store.index(name,params.get("collection",["Inbox"])[0][:80],pages,len(raw))})
             if not url.path.startswith("/api/") or not 0<n<=100_000:raise ValueError("Invalid request size.")
             d=json.loads(self.rfile.read(n))
