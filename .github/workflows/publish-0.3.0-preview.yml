@@ -1,0 +1,43 @@
+name: Publish verified 0.3.0 preview installer
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-0.3.0-preview.yml']
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: write
+concurrency: publish-rill-ai-0-3-0-preview
+jobs:
+  installer:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      SOURCE_SHA: 3f0e74f93d58752400699d12aceec74e1e1bdf7c
+      INSTALLER_SHA256: 2bd678d4119ab6f487dcc9bc7a3ebeabbfd59c476d4f1ad3282402f874384185
+      TAG: v0.3.0-preview
+    steps:
+      - name: Publish the verified installer
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh run download 47691670369 --name Rill-AI-Windows-x64 --dir build
+            cd build
+            echo "$INSTALLER_SHA256  Rill-AI-Setup.exe" | sha256sum --check
+            gh release create "$TAG" Rill-AI-Setup.exe --target "$SOURCE_SHA" --prerelease \
+              --title 'Rill AI 0.3.0 preview for Windows' \
+              --notes "Windows x64 installer from the tested desktop build. SHA-256: \`$INSTALLER_SHA256\`."
+          fi
+      - name: Verify the direct installer download
+        shell: bash
+        run: |
+          set -euo pipefail
+          url=$(gh release view "$TAG" --json assets --jq '.assets[] | select(.name == "Rill-AI-Setup.exe") | .url')
+          test -n "$url"
+          curl --fail --silent --show-error --location --retry 3 --output Rill-AI-Setup.exe "$url"
+          echo "$INSTALLER_SHA256  Rill-AI-Setup.exe" | sha256sum --check
+          echo "$url" >> "$GITHUB_STEP_SUMMARY"
