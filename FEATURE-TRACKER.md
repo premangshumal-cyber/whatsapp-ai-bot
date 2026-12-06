@@ -1,5 +1,15 @@
-# Rill AI implementation tracker
+# Feature tracker · Windows 0.3.0 preview
 
-Initial audit: both supplied archives and their launchers, tests and dependencies reviewed. The desktop server used an 8,192-token default, browser-only history and process-lifetime document and speech caches. The separate WhatsApp worker could call Ollama concurrently with desktop chat. Terminal QR pairing required an additional Chromium process.
+| Area | Shipped functionality | Verification or remaining scope |
+|---|---|---|
+| Local model | Existing tag discovery, optional local-file import, automatic service startup, model metadata check | Mocked Ollama registry and streams. A physical-device latency and RAM benchmark is pending. |
+| Desktop chat | Streaming, stop, edit, regenerate, reasoning display, Markdown, maths, code, tables, copy, reading aloud, export, history search and pinning | Automated service tests and Edge workflow. Formatted output supports a Markdown subset. |
+| Low-memory operation | Four profiles, fixed model, shared bounded queue, history excerpts, context and output caps, low-memory reduction, keep-alive, unload and timing | Queue and budget checks use deterministic input. First-token latency and generation speed are measured at run time. |
+| Documents and knowledge base | PDF, DOCX, XLSX, text formats, page and sheet references, lexical retrieval, collections, notes, optional local OCR | Real generated PDF, DOCX, XLSX and a locally rasterised scan exercised. Desktop evidence selection is limited to four files. |
+| Internet and literature | DDGS, user-configured SearXNG, Wikipedia fallback, Crossref, Europe PMC, arXiv, evidence cards, source filters, APA-style, Harvard-style, BibTeX and RIS export | Search requires user-approved queries. Full-text crawling, semantic embeddings and dedicated OpenAlex, Semantic Scholar and Unpaywall connectors remain outside this preview. |
+| Voice | Optional local Faster Whisper, microphone selection, recording, file transcription, transcript export, Windows local voices | Worker handoff is tested with a fixture. Microphone quality, voice availability and Bengali recognition need device verification. |
+| WhatsApp | Personal Agent Platform connector, local practice, exact sender permissions, per-contact history, media permissions, commands, manual approval, cooldown, deduplication and emergency stop | Simulated send/receive and concurrency. Live account, attachment delivery and account eligibility remain to be verified. The channel serves the agent creator. |
+| Settings and privacy | Model and appearance controls, local data folder, desktop backup and additive restore, clear desktop history, per-document deletion, opt-in internet and microphone | Restoring twice duplicates imported records. Per-sender timed retention, a system-tray agent and start-at-login controls remain open. |
+| Windows distribution | Windowed installer, portable archive, source archive, application icon, build scripts, version pins and resolved build inventory | CI checks package startup, installation and removal. Release assets are unsigned. |
 
-Priorities: share one cancellable inference engine, persist records, build the desktop shell, implement personal agent pairing, exercise all three together and verify packaging. Windows hardware and account acceptance require a real device.
+The original desktop archive used an 8,192-token default and browser-only history. The experimental WhatsApp archive launched a second browser and could run inference independently of desktop chat. This release reuses their local model and retrieval work and puts both entry points behind the shared worker.

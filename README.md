@@ -2,7 +2,7 @@
 
 Rill AI is a local desktop assistant for an existing Ollama installation with the model tag `deepseek-r1:7b`. It includes streaming chat, a searchable document collection, source-backed research, optional offline speech and a personal WhatsApp agent dashboard.
 
-**[Download the Windows installer](https://github.com/premangshumal-cyber/whatsapp-ai-bot/releases/download/v0.3.0/Rill-AI-Setup.exe)** · [Portable ZIP](https://github.com/premangshumal-cyber/whatsapp-ai-bot/releases/download/v0.3.0/Rill-AI-Portable.zip) · [Release and checksums](https://github.com/premangshumal-cyber/whatsapp-ai-bot/releases/tag/v0.3.0)
+**[Get the Windows build](https://github.com/premangshumal-cyber/whatsapp-ai-bot/actions/workflows/windows.yml)**. Sign in to GitHub, open the latest successful run and download **Rill-AI-Windows-x64** under **Artifacts**. Extract the archive for the installer, portable edition, source and checksums.
 
 1. Install Rill AI and open it from Start. The standard Windows build requires Microsoft Edge. Python and Node.js are unnecessary for basic use.
 2. Wait for **Model ready**. Rill reuses the registered model. On a laptop with about 6 GB of RAM, start with **Ultra Lite** and send a short question.

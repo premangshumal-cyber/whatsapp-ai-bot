@@ -47,21 +47,14 @@ jobs:
             dist/Rill-AI-Source-Code.zip
             dist/SHA256SUMS.txt
           if-no-files-found: error
-  publish:
+  verify-download:
     needs: windows
-    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[release]')
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
           name: Rill-AI-Windows-x64
           path: packages
-      - name: Publish the tested desktop build
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release create v0.3.0 packages/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Rill AI 0.3.0 for Windows" --notes "Windows x64 preview. Install Rill-AI-Setup.exe or extract the portable ZIP. Uses an existing local Ollama DeepSeek-R1 7B model. Personal WhatsApp linking requires an eligible account. See USER-GUIDE.md and TEST-REPORT.md for setup and verification scope."
-          gh release download v0.3.0 --repo "$GITHUB_REPOSITORY" --dir verified
-          cd verified && sha256sum --check SHA256SUMS.txt
+      - name: Verify downloaded build files
+        working-directory: packages
+        run: sha256sum --check SHA256SUMS.txt

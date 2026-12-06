@@ -27,6 +27,10 @@ def run():
         try:
             page.goto(f"http://127.0.0.1:{server.server_port}/#{desktop.token}")
             page.get_by_text("What would you like to explore?").wait_for()
+            import psutil
+            process=psutil.Process()
+            msedge=[proc for proc in process.children(recursive=True) if "msedge" in proc.name().lower()]
+            print(f"Idle test process RSS {process.memory_info().rss//1048576} MiB, headless Edge summed RSS {sum(proc.memory_info().rss for proc in msedge)//1048576} MiB, model simulated")
             page.locator("#prompt").fill("Explain discharge.")
             page.locator("#send").click()
             page.get_by_text("First answer",exact=True).wait_for()
@@ -34,7 +38,7 @@ def run():
             page.locator("#evidence").get_by_text("river.txt",exact=False).wait_for()
             page.locator("#nav").get_by_text("Knowledge Base").click()
             page.get_by_role("heading",name="river.txt").wait_for()
-            page.locator("#nav").get_by_text("Settings",exact=True).click()
+            page.locator("#nav").get_by_role("button",name="Settings",exact=True).click()
             page.get_by_label("Performance profile").select_option("Fast")
             page.get_by_text("Save settings",exact=True).click()
             page.locator("#nav").get_by_text("WhatsApp Bot").click()
